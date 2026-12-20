@@ -1,0 +1,673 @@
+{
+  "name": "Apex Remodeling — Supplier Bid GHL Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        -48
+      ],
+      "id": "bebaf4f9-603d-4ce6-8f69-f3d1b4b5292f"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT contact_id FROM p08.v_pending_sync WHERE lease_until IS NULL OR lease_until < now() ORDER BY failed_attempts, contact_id LIMIT 20",
+        "options": {}
+      },
+      "name": "List Pending Contacts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -752,
+        -48
+      ],
+      "id": "ffcd2875-9546-4c81-84d2-db32269acc4f",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -528,
+        -48
+      ],
+      "id": "78e445cc-34bf-447e-b39a-ef92f2f08e05"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT lease_id, contact_id, version, bids FROM p08.claim_sync($1, 120)",
+        "options": {
+          "queryReplacement": "={{ [ $json.contact_id || '' ] }}"
+        }
+      },
+      "name": "Claim Contact To Sync",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -304,
+        160
+      ],
+      "id": "e707ca08-2b29-4e5b-88ab-9b2c3ac29924",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d65447c2-c7ef-4312-87a6-bf2c88a7b68c",
+              "leftValue": "={{ !!$json.lease_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Contact Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        160
+      ],
+      "id": "69968835-74f3-42e6-940e-74016bffc38e"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst b = typeof r.bids === 'string' ? JSON.parse(r.bids) : r.bids; // sorted lowest price first\nconst usd = v => '$' + Number(v).toLocaleString('en-US');\nconst lines = b.map((x, i) => (i + 1) + '. ' + x.supplier_name + ': ' + usd(x.quoted_price) + ' (' + x.lead_time_days + ' days)').join(' | ');\nreturn [{ json: { lease_id: r.lease_id, version: r.version, contactId: r.contact_id, lowestPrice: Number(b[0].quoted_price),\n  summaryText: 'Lowest Bid: ' + b[0].supplier_name + ' (' + usd(b[0].quoted_price) + '). All Bids: ' + lines } }];"
+      },
+      "name": "Build GHL Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        160
+      ],
+      "id": "63a7c7e2-3a00-4391-b354-2071458f2ce1"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contactId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customFields: [ { id: 'CF_LOWEST_SUPPLIER_QUOTE_ID', field_value: $json.lowestPrice }, { id: 'CF_SUPPLIER_QUOTE_SUMMARY_ID', field_value: $json.summaryText } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "name": "Write Lowest Quote & Summary to GHL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        368,
+        160
+      ],
+      "id": "a5141fdf-8112-4a52-b83b-97b724e660e8",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p08.complete_sync($1::uuid, $2::integer, true, NULL)",
+        "options": {
+          "queryReplacement": "={{ [ $('Build GHL Summary').first().json.lease_id, $('Build GHL Summary').first().json.version ] }}"
+        }
+      },
+      "name": "Mark Sync Complete",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        576,
+        64
+      ],
+      "id": "b479eaf3-1746-4d23-891f-33eeb038d8d5",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p08.complete_sync($1::uuid, $2::integer, false, $3)",
+        "options": {
+          "queryReplacement": "={{ [ $('Build GHL Summary').first().json.lease_id, $('Build GHL Summary').first().json.version, String($json.error?.message || $json.error || 'GHL write failed').slice(0, 400) ] }}"
+        }
+      },
+      "name": "Mark Sync Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        576,
+        272
+      ],
+      "id": "794de1a7-8f03-4c97-92bb-9a08ca614480",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT failed_attempts FROM p08.contact_sync WHERE contact_id = $1",
+        "options": {
+          "queryReplacement": "={{ [ $('Build GHL Summary').first().json.contactId ] }}"
+        }
+      },
+      "name": "Get Failure Count",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        800,
+        272
+      ],
+      "id": "193f2895-64b4-4b92-b685-1ffdbeba1391",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "775fc294-9fe5-4729-89c3-add1a56f7db3",
+              "leftValue": "={{ $json.failed_attempts }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Failed 5 Times?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        272
+      ],
+      "id": "e52060cd-6d72-4c94-8d1b-d7620bb2460d"
+    },
+    {
+      "parameters": {
+        "sendTo": "owner@example.com",
+        "subject": "P08 Part C: GHL write-back failed 5 times",
+        "emailType": "text",
+        "message": "=The lowest supplier quote could not be written to GHL contact {{ $('Build GHL Summary').first().json.contactId }} after 5 attempts. The bids are safe in the token store. Check p08.v_pending_sync for the error.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Alert Owner - GHL Sync Failing",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1248,
+        192
+      ],
+      "id": "24d5f844-c88f-43c9-89cf-84225de725a6",
+      "webhookId": "2a563f28-2b37-5a2c-91b8-996680773f59",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT bid_id, submitted_at, rfq_id, contact_id, project_type, supplier_id, supplier_name, quoted_price, lead_time_days FROM p08.supplier_bids WHERE sheet_mirrored_at IS NULL ORDER BY bid_id LIMIT 200",
+        "options": {}
+      },
+      "name": "Bids To Mirror",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -304,
+        -208
+      ],
+      "id": "152d7e9f-56e5-4e3f-b9eb-2c4949392acf",
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Supplier Bids",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Bid ID": "={{ 'BID-' + $json.bid_id }}",
+            "Submitted At": "={{ new Date($json.submitted_at).toISOString() }}",
+            "RFQ ID": "={{ $json.rfq_id }}",
+            "GHL Contact ID": "={{ $json.contact_id }}",
+            "Project Type": "={{ $json.project_type }}",
+            "Supplier ID": "={{ $json.supplier_id }}",
+            "Supplier Name": "={{ $json.supplier_name }}",
+            "Quoted Price": "={{ Number($json.quoted_price) }}",
+            "Lead Time (Days)": "={{ $json.lead_time_days }}"
+          },
+          "matchingColumns": [
+            "Bid ID"
+          ],
+          "schema": [
+            {
+              "id": "Bid ID",
+              "displayName": "Bid ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Submitted At",
+              "displayName": "Submitted At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RFQ ID",
+              "displayName": "RFQ ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GHL Contact ID",
+              "displayName": "GHL Contact ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Project Type",
+              "displayName": "Project Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier ID",
+              "displayName": "Supplier ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier Name",
+              "displayName": "Supplier Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quoted Price",
+              "displayName": "Quoted Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Lead Time (Days)",
+              "displayName": "Lead Time (Days)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Mirror To Supplier Bids Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -80,
+        -208
+      ],
+      "id": "7e635647-45ce-4ae7-8c16-6dbec59628c5",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE p08.supplier_bids SET sheet_mirrored_at = now() WHERE bid_id = ANY(string_to_array($1, ',')::bigint[])",
+        "options": {
+          "queryReplacement": "={{ [ $('Bids To Mirror').all().map(i => i.json.bid_id).join(',') ] }}"
+        }
+      },
+      "name": "Mark Bids Mirrored",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        144,
+        -208
+      ],
+      "id": "65e2bf21-0253-47e5-a8e2-409c9e2aed04",
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "List Pending Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Pending Contacts": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Bids To Mirror",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim Contact To Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Contact To Sync": {
+      "main": [
+        [
+          {
+            "node": "Contact Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Build GHL Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build GHL Summary": {
+      "main": [
+        [
+          {
+            "node": "Write Lowest Quote & Summary to GHL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Lowest Quote & Summary to GHL": {
+      "main": [
+        [
+          {
+            "node": "Mark Sync Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Sync Complete": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Sync Failed": {
+      "main": [
+        [
+          {
+            "node": "Get Failure Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Failure Count": {
+      "main": [
+        [
+          {
+            "node": "Failed 5 Times?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed 5 Times?": {
+      "main": [
+        [
+          {
+            "node": "Alert Owner - GHL Sync Failing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Owner - GHL Sync Failing": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bids To Mirror": {
+      "main": [
+        [
+          {
+            "node": "Mirror To Supplier Bids Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mirror To Supplier Bids Tab": {
+      "main": [
+        [
+          {
+            "node": "Mark Bids Mirrored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": []
+}

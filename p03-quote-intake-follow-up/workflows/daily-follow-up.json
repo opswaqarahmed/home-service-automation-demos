@@ -1,0 +1,449 @@
+{
+  "name": "Apex Remodeling – Daily Lead Follow-up",
+  "nodes": [
+    {
+      "id": "6e42d8d0-96d9-47a8-b6b5-6922376723d5",
+      "name": "Daily 9 AM Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5b0a18aa-3f02-4f4d-ae1a-e5a7bfe38fab",
+      "name": "Get New Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "New"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dd211948-e57d-4e2e-91e6-0a97e7c22cbb",
+      "name": "Select Eligible Leads (48h)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Defensive 48-hour eligibility check (America/Chicago). Luxon DateTime is built in.\nconst THRESHOLD_HOURS = 48; // FINAL production value. Temporary test value requires separate approval.\nconst ZONE = 'America/Chicago';\nconst now = DateTime.now().setZone(ZONE);\nconst cutoff = now.minus({ hours: THRESHOLD_HOURS });\n\nfunction parseSubmitted(raw) {\n  const s = String(raw ?? '').trim();\n  if (!s) return null;\n  const tries = [\n    () => DateTime.fromISO(s, { setZone: true }),\n    () => DateTime.fromFormat(s, 'yyyy-MM-dd HH:mm', { zone: ZONE }),\n    () => DateTime.fromFormat(s, 'yyyy-MM-dd HH:mm:ss', { zone: ZONE }),\n    () => DateTime.fromFormat(s, 'M/d/yyyy H:mm:ss', { zone: ZONE }),\n  ];\n  for (const t of tries) { const d = t(); if (d.isValid) return d; }\n  return null;\n}\n\nconst eligible = [];\nconst skipped = [];\n$input.all().forEach((item, index) => {\n  const r = item.json || {};\n  const id = String(r['Lead ID'] ?? '').trim() || '(no Lead ID)';\n  if (String(r['Status'] ?? '').trim() !== 'New') { skipped.push(id + ': status not New'); return; }\n  if (String(r['Last Follow Up'] ?? '').trim() !== '') { skipped.push(id + ': Last Follow Up already set'); return; }\n  if (!String(r['Lead ID'] ?? '').trim()) { skipped.push(id + ': missing Lead ID'); return; }\n  const email = String(r['Email'] ?? '').trim().toLowerCase();\n  if (!email.includes('@')) { skipped.push(id + ': invalid email'); return; }\n  const submitted = parseSubmitted(r['Submitted At']);\n  if (!submitted) { skipped.push(id + ': invalid or empty Submitted At'); return; }\n  if (submitted > now) { skipped.push(id + ': Submitted At is in the future'); return; }\n  if (submitted <= cutoff) {\n    eligible.push({ json: { ...r, Email: email, ageHours: Math.floor(now.diff(submitted, 'hours').hours) }, pairedItem: { item: index } });\n  }\n});\nconsole.log('[P03 follow-up] run=' + now.toISO() + ' cutoff=' + cutoff.toISO() + ' eligible=' + eligible.length + ' skipped=' + skipped.length);\nif (skipped.length) console.log('[P03 follow-up] skipped: ' + skipped.join(' | '));\nreturn eligible;"
+      }
+    },
+    {
+      "id": "6a70a64d-2076-46aa-8986-df42194b5f40",
+      "name": "Send Follow-Up Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Select Eligible Leads (48h)').item.json['Email'] }}",
+        "subject": "={{ 'Still planning your ' + $('Select Eligible Leads (48h)').item.json['Service Needed'] + ' project? — Apex Remodeling & Design' }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Select Eligible Leads (48h)').item.json['Full Name'] }},\n\nWe're following up on the {{ $('Select Eligible Leads (48h)').item.json['Service Needed'] }} quote request you sent us (Reference: {{ $('Select Eligible Leads (48h)').item.json['Lead ID'] }}).\n\n{{ $('Select Eligible Leads (48h)').item.json['Assigned Team'] }} would be glad to discuss your project, answer questions and arrange a convenient time for an estimate. Simply reply to this email with a good time to reach you.\n\nBest regards,\nApex Remodeling & Design\nDallas / Plano, Texas\n\n(Reference / Demo Build — synthetic data only.)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "fb030a13-51a3-58d8-8b63-cb1a55b930d8"
+    },
+    {
+      "id": "90c2d7ef-2d15-4425-a6a8-342fa865fb1e",
+      "name": "Mark as Followed Up",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Lead ID"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Submitted At",
+              "displayName": "Submitted At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Full Name",
+              "displayName": "Full Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "City / Area",
+              "displayName": "City / Area",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Service Needed",
+              "displayName": "Service Needed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Estimated Budget",
+              "displayName": "Estimated Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Project Timeline",
+              "displayName": "Project Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Project Details",
+              "displayName": "Project Details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Assigned Team",
+              "displayName": "Assigned Team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Team Email",
+              "displayName": "Team Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Price Range",
+              "displayName": "Price Range",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Last Follow Up",
+              "displayName": "Last Follow Up",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "value": {
+            "Lead ID": "={{ $('Select Eligible Leads (48h)').item.json['Lead ID'] }}",
+            "Status": "Followed Up",
+            "Last Follow Up": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "c66ee0ba-ee87-4aad-965d-0920d0ac196f",
+      "name": "Log Follow-Up Send Failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        320
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7ac6d135-ca43-4553-9d08-d10c468caca9",
+              "name": "leadId",
+              "value": "={{ $('Select Eligible Leads (48h)').item.json['Lead ID'] }}",
+              "type": "string"
+            },
+            {
+              "id": "5928390d-f682-4e6a-bbab-7a7f87805c0a",
+              "name": "sendError",
+              "value": "={{ $json.error?.message ?? 'unknown error' }}",
+              "type": "string"
+            },
+            {
+              "id": "1914cb6e-546f-460e-ae5e-d16fb9a4a0d2",
+              "name": "rowLeftAs",
+              "value": "New (not marked Followed Up)",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ec48c3ac-5e06-4322-8874-8ddbe5f08f18",
+      "name": "Raise Follow-Up Send Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        320
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'Follow-up email failed or outcome uncertain for Lead ' + $json.leadId + ': ' + $json.sendError + '. Row left as New; not retried automatically.' }}"
+      }
+    }
+  ],
+  "connections": {
+    "Daily 9 AM Check": {
+      "main": [
+        [
+          {
+            "node": "Get New Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get New Leads": {
+      "main": [
+        [
+          {
+            "node": "Select Eligible Leads (48h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Eligible Leads (48h)": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-Up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-Up Email": {
+      "main": [
+        [
+          {
+            "node": "Mark as Followed Up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Follow-Up Send Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Follow-Up Send Failure": {
+      "main": [
+        [
+          {
+            "node": "Raise Follow-Up Send Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

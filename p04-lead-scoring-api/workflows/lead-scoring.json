@@ -1,0 +1,526 @@
+{
+  "name": "Apex Remodeling - Lead Scoring",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n1b",
+      "name": "HTTP Request - Get Custom Fields",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        -200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/locations/REPLACE_WITH_LOCATION_ID/customFields",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "contact"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "name": "HTTP Request - Get Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/contacts/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "REPLACE_WITH_LOCATION_ID"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.meta.nextPageUrl }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.meta || !$response.body.meta.nextPageUrl }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50,
+              "requestInterval": 500
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Split Out Contacts",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fieldToSplitOut": "contacts",
+        "options": {}
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Filter - Needs Scoring",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ (Array.isArray($json.tags) ? $json.tags : []).map(t => String(t).toLowerCase().trim()).includes('needs-scoring') }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Code - Score Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// Apex Remodeling - Lead Scoring | DEC-02 Option B (40/20/30/10)\n// Mode: Run Once for Each Item.\n// Field IDs are resolved at runtime from GET /locations/{id}/customFields by their verified keys,\n// so no account-specific IDs are hard-coded. Verified keys (GHL Settings > Custom Fields, 2026-12-09):\nconst FIELD_KEYS = {\n  budget: 'contact.budget_range',\n  projectType: 'contact.project_type',\n  timeline: 'contact.timeline',\n  leadScore: 'contact.lead_score',\n};\nconst defs = ($('HTTP Request - Get Custom Fields').first().json.customFields) || [];\nconst FIELD_IDS = {};\nfor (const [k, key] of Object.entries(FIELD_KEYS)) {\n  const d = defs.find(f => f && (f.fieldKey === key || f.fieldKey === key.replace('contact.', '')));\n  if (!d || !d.id) throw new Error('Custom field not found for key ' + key + ' - check GHL custom fields / API scope');\n  FIELD_IDS[k] = d.id;\n}\n\n// ===== DEC-02 Option B scoring core (shared by n8n Code node and local tests) =====\nfunction norm(v) {\n  if (v === null || v === undefined) return '';\n  if (Array.isArray(v)) v = v.length ? v[0] : '';\n  return String(v)\n    .toLowerCase()\n    .replace(/[‐-―−]/g, '-') // all dash variants -> hyphen\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction budgetPoints(raw) {\n  let s = norm(raw).replace(/\\$/g, '').replace(/,/g, '').replace(/\\s/g, '').replace(/usd/g, '');\n  s = s.replace(/(\\d+)k/g, (_, n) => String(Number(n) * 1000));\n  if (!s) return 0;\n  const map = {\n    '50000+': 40, 'over50000': 40, '50000ormore': 40, '50000plus': 40, 'morethan50000': 40,\n    '25000-50000': 25, '25000to50000': 25,\n    '10000-25000': 10, '10000to25000': 10,\n    'under10000': 0, 'lessthan10000': 0, '<10000': 0, 'below10000': 0,\n  };\n  return Object.prototype.hasOwnProperty.call(map, s) ? map[s] : 0; // exact match only\n}\n\nfunction projectPoints(raw) {\n  let s = norm(raw).replace(/[-_]/g, ' ')\n    .replace(/\\b(remodel|remodeling|remodelling|renovation|renovations|finishing|finish|project|installation|replacement)\\b/g, '')\n    .replace(/\\s+/g, ' ').trim();\n  const map = {\n    'kitchen': 20,\n    'full home': 20, 'whole home': 20, 'full house': 20, 'whole house': 20,\n    'bathroom': 15, 'bath': 15,\n    'basement': 15,\n    'flooring': 10, 'floor': 10, 'floors': 10,\n    'roofing': 10, 'roof': 10,\n    'painting': 5, 'paint': 5,\n    'other': 5,\n  };\n  return Object.prototype.hasOwnProperty.call(map, s) ? map[s] : 0;\n}\n\nfunction timelinePoints(raw) {\n  const s = norm(raw).replace(/\\s/g, '');\n  const map = {\n    'asap': 30, 'assoonaspossible': 30,\n    '1-3months': 15, '1to3months': 15,\n    '3-6months': 0, '3to6months': 0,\n    '3+months': 0,\n    'justresearching': 0,\n  };\n  return Object.prototype.hasOwnProperty.call(map, s) ? map[s] : 0;\n}\n\nconst SERVICE_CITIES = ['dallas', 'plano', 'frisco', 'mckinney', 'richardson'];\nfunction cityPoints(raw) {\n  const s = norm(raw).replace(/,?\\s*(tx|texas)\\.?$/, '').trim();\n  return SERVICE_CITIES.includes(s) ? 10 : 0;\n}\n\nfunction tierFor(score) {\n  if (score >= 70) return 'hot-lead';\n  if (score >= 40) return 'warm-lead';\n  return 'nurture-lead';\n}\n\nfunction scoreLead({ budget, projectType, timeline, city }) {\n  const b = budgetPoints(budget), p = projectPoints(projectType), t = timelinePoints(timeline), c = cityPoints(city);\n  const score = Math.max(0, Math.min(100, b + p + t + c));\n  return { score, tier: tierFor(score), budgetPoints: b, projectPoints: p, timelinePoints: t, cityPoints: c };\n}\n// ===== end core =====\n\n\nconst contact = $json;\nconst contactId = contact.id; // GHL v2 GET /contacts/ returns the contact id as \"id\" (verify on first approved run)\nif (!contactId || typeof contactId !== 'string') {\n  return { json: { skip: true, reason: 'missing contact id' } };\n}\nconst cf = Array.isArray(contact.customFields) ? contact.customFields : [];\nconst valueOf = (fid) => {\n  const f = cf.find(x => x && x.id === fid);\n  return f ? (f.value ?? f.field_value ?? f.fieldValue ?? '') : '';\n};\nconst result = scoreLead({\n  budget: valueOf(FIELD_IDS.budget),\n  projectType: valueOf(FIELD_IDS.projectType),\n  timeline: valueOf(FIELD_IDS.timeline),\n  city: contact.city,\n});\nconst tiers = ['hot-lead', 'warm-lead', 'nurture-lead'];\nreturn { json: {\n  skip: false,\n  contactId,\n  contactName: [contact.firstName, contact.lastName].filter(Boolean).join(' ') || contact.contactName || '',\n  ...result,\n  staleTierTags: tiers.filter(t => t !== result.tier),\n  leadScoreFieldId: FIELD_IDS.leadScore,\n} };\n"
+      }
+    },
+    {
+      "id": "n5b",
+      "name": "Filter - Valid Contact ID",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "HTTP Request - Save Score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Code - Score Lead').item.json.contactId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customFields: [{ id: $('Code - Score Lead').item.json.leadScoreFieldId, field_value: $('Code - Score Lead').item.json.score }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    },
+    {
+      "id": "n7a",
+      "name": "HTTP Request - Remove Stale Tier Tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Code - Score Lead').item.json.contactId + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: $('Code - Score Lead').item.json.staleTierTags }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    },
+    {
+      "id": "n7",
+      "name": "HTTP Request - Add Tier Tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Code - Score Lead').item.json.contactId + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: [ $('Code - Score Lead').item.json.tier ] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    },
+    {
+      "id": "n8",
+      "name": "HTTP Request - Remove needs-scoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Code - Score Lead').item.json.contactId + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: ['needs-scoring'] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL Apex - Automation Write"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Custom Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Get Custom Fields": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Get Contacts": {
+      "main": [
+        [
+          {
+            "node": "Split Out Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out Contacts": {
+      "main": [
+        [
+          {
+            "node": "Filter - Needs Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter - Needs Scoring": {
+      "main": [
+        [
+          {
+            "node": "Code - Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Filter - Valid Contact ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter - Valid Contact ID": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Save Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Save Score": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Remove Stale Tier Tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Remove Stale Tier Tags": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Add Tier Tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Add Tier Tag": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Remove needs-scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "active": false
+}

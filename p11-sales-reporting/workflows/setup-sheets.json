@@ -1,0 +1,122 @@
+{
+  "name": "P11 - Setup (run once)",
+  "nodes": [
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "build-sheet-contents",
+      "name": "Build Sheet Contents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const pick = (a, i) => a[(i - 1) % a.length];\nconst people = 'Liam Allen,Noah Wright,Emma Scott,Olivia Baker,Ava Mitchell,Sophia Turner,Mason Walker,Ethan Young,Lucas Lopez,Mia Green,Harper Nelson,Evelyn Perez,Logan Phillips,James Hall,Elijah King,Amelia Hill,Benjamin Adams,Charlotte Carter,Henry Roberts,Grace Campbell'.split(',');\nconst cities = 'Dallas,Plano,Frisco,McKinney,Richardson'.split(',');\nconst types = 'Kitchen,Bathroom,Basement,Flooring,Painting,Roofing,Full Home'.split(',');\nconst sources = 'Website Form,Facebook Lead Ad,Google Search,Client Referral,Missed Call / Phone'.split(',');\nconst values = [14500, 21000, 27500, 34000, 40500, 47000, 53500, 60000, 66500, 8000];\nconst stages = ['New Enquiry', 'Contacted', 'Site Visit Booked', 'Site Visit Completed', 'Estimate Sent', 'Contract Signed'];\nconst plan = 'NCBVSSNCBSESNCSVESNSBVESSCBVESNCBVSSNCBSESNCSVESNSBVESSCBVES';\nconst lost = { 4: 'Out of Service Area', 8: 'Unresponsive', 16: 'Chose Competitor', 28: 'Unresponsive', 32: 'Postponed Project', 44: 'Out of Service Area', 52: 'Postponed Project', 56: 'Chose Competitor' };\nconst stageOf = { N: 0, C: 1, B: 2, V: 3, E: 4, S: 5 };\nconst band = v => v < 10000 ? 'Under $10,000' : v < 25000 ? '$10,000 - $25,000' : v < 50000 ? '$25,000 - $50,000' : '$50,000+';\nconst seed = [['Row #', 'First Name', 'Last Name', 'Email', 'City', 'Project Type', 'Budget Range', 'Source', 'Pipeline Stage', 'Status', 'Monetary Value', 'Lost Reason']];\nfor (let i = 1; i <= 60; i++) {\n  const v = pick(values, i), [f, l] = pick(people, i).split(' '), stage = stages[stageOf[plan[i - 1]]], none = i === 26;\n  seed.push([i, none ? '' : f, none ? '' : l, none ? '' : `YOUR_EMAIL+seed${String(i === 58 ? 1 : i).padStart(2, '0')}@gmail.com`,\n    pick(cities, i), pick(types, i), band(v), i === 59 ? '' : pick(sources, i), stage,\n    lost[i] ? 'Lost' : stage === 'Contract Signed' ? 'Won' : 'Open', i === 13 ? 0 : v, lost[i] || '']);\n}\nconst tab = (title, rows) => ({ properties: { title, gridProperties: { frozenRowCount: 1 } }, data: [{ rowData: rows.map((r, n) => ({ values: r.map(c => ({\n  userEnteredValue: typeof c === 'number' ? { numberValue: c } : { stringValue: String(c) },\n  ...(n === 0 ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) })) })) }] });\nconst tz = 'America/Chicago';\nreturn [{ json: {\n  report: { properties: { title: 'Apex Daily Report', timeZone: tz }, sheets: [tab('Daily Summary', [['Report Date', 'New Enquiry', 'Contacted', 'Site Visit Booked', 'Site Visit Completed', 'Estimate Sent', 'Total Open Deals', 'WonCount', 'LostCount', 'Open Pipeline Value ($)', 'New Deals (24h)', 'Stuck Estimates (>5d)', 'Summary Notes']])] },\n  seed: { properties: { title: 'LeadFlow Home - Demo Seed Data', timeZone: tz }, sheets: [tab('Seed Data', seed),\n    tab('Pipeline Stages', [['Order', 'Sales Pipeline Stage'], ...stages.map((s, i) => [i + 1, s])]),\n    tab('Seed Run Log', [['Row #', 'Timestamp', 'Contact Name', 'Email', 'Source', 'Stage', 'Status', 'Value', 'Outcome (created / skipped / failed)', 'Reason / Notes']]),\n    tab('Cleanup Log', [['Timestamp', 'Deleted Contact ID', 'Tag Verified', 'HTTP Status']])] } } }];"
+      }
+    },
+    {
+      "id": "create-apex-daily-report",
+      "name": "Create Apex Daily Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId,spreadsheetUrl",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build Sheet Contents').first().json.report) }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "create-demo-seed-data",
+      "name": "Create Demo Seed Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId,spreadsheetUrl",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build Sheet Contents').first().json.seed) }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Sheet Contents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Sheet Contents": {
+      "main": [
+        [
+          {
+            "node": "Create Apex Daily Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Apex Daily Report": {
+      "main": [
+        [
+          {
+            "node": "Create Demo Seed Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID"
+  },
+  "active": false
+}

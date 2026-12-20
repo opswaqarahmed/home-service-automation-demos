@@ -1,0 +1,930 @@
+{
+  "name": "Apex Remodeling — Supplier Quote Request After Site Visit",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -7360,
+        -1136
+      ],
+      "id": "78d467d2-8cfc-400d-8874-fa90ed8f77ae"
+    },
+    {
+      "parameters": {
+        "url": "https://services.leadconnectorhq.com/opportunities/pipelines",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "YOUR_GHL_LOCATION_ID"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Get Pipelines",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -7136,
+        -1136
+      ],
+      "id": "c1f036c6-c4cf-4b37-ac98-8cf1444dd847",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://services.leadconnectorhq.com/opportunities/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "location_id",
+              "value": "YOUR_GHL_LOCATION_ID"
+            },
+            {
+              "name": "status",
+              "value": "open"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.meta.nextPageUrl }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.meta?.nextPageUrl }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "name": "Search Opportunities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6912,
+        -1136
+      ],
+      "id": "3d3da80b-0da3-4d92-b111-f3f92af51226",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const pipelines = $('Get Pipelines').first().json.pipelines || [];\nconst opps = $('Search Opportunities').all().flatMap(i => i.json.opportunities || []);\nconst stageIds = pipelines.filter(p => p.name === 'Sales Pipeline').flatMap(p => p.stages || [])\n  .filter(s => s.name.toLowerCase().trim() === 'site visit completed').map(s => s.id);\nconst seen = new Set();\nreturn opps.filter(o => stageIds.includes(o.pipelineStageId) && !seen.has(o.id) && seen.add(o.id))\n  .map(o => ({ json: { opportunityId: o.id, opportunityName: o.name, contactId: o.contact?.id || o.contactId } }));"
+      },
+      "name": "Filter Site Visit Completed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6704,
+        -1136
+      ],
+      "id": "8184fada-6764-4965-89a9-8a677992915c"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -6480,
+        -1136
+      ],
+      "id": "e0f5bc5f-f3d3-4cdc-bbbc-4938717ee553"
+    },
+    {
+      "parameters": {
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contactId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Get Full Contact Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6256,
+        -1040
+      ],
+      "id": "1e210ecb-b597-40f3-a4fd-dedd609fa65d",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "60d0ec40-cc1c-411c-9e87-ff7b1a905360",
+              "leftValue": "={{ ($json.contact.tags || []).some(t => ['supplier-quotes-requested','no-supplier-match'].includes(t)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Not Requested Yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -6032,
+        -1040
+      ],
+      "id": "59b94aa6-318a-4828-8734-dce1b460bb60"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Suppliers",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read Suppliers Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -5824,
+        -1040
+      ],
+      "id": "68021bfa-862b-42f9-a83d-b413f00f81bd",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const contact = $('Get Full Contact Details').first().json.contact;\nconst opp = $('Loop Over Items').first().json;\nconst t = v => String(v ?? '').trim();\nconst field = id => { const v = (contact.customFields || []).find(f => f.id === id)?.value; return t(Array.isArray(v) ? v[0] : v); };\nconst base = { contactId: contact.id, opportunityId: opp.opportunityId,\n  customerName: t((contact.firstName || '') + ' ' + (contact.lastName || '')) };\nconst rawProject = field('CF_PROJECT_TYPE_ID');\n// Blank trade: never guess, send to manual sourcing\nif (!rawProject) return [{ json: { ...base, projectType: 'UNSPECIFIED', city: t(contact.city), matchCount: 0, matchedSuppliers: [] } }];\n// Non-PII scope only; strip accidental emails and phone numbers\nconst scopeNotes = (field('CF_SUPPLIER_RFQ_SCOPE_ID') || 'Standard material scope logged at site visit.')\n  .replace(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g, '[REDACTED]').replace(/(\\+?\\d[\\d\\s().-]{7,}\\d)/g, '[REDACTED]');\nconst city = t(contact.city);\nconst projectType = rawProject.replace(' Remodel', '').replace(' Renovation', '').replace('Interior ', '').trim();\nconst all = ['kitchen', 'bathroom', 'basement', 'flooring', 'painting', 'roofing'];\nconst want = projectType.toLowerCase() === 'full home' ? all : [projectType.toLowerCase()];\n// Blank city: never guess, send to manual sourcing\nconst matchedSuppliers = !city ? [] : $input.all().map(i => i.json).filter(s => t(s.Active).toLowerCase() === 'yes'\n  && t(s.City).toLowerCase() === city.toLowerCase() && want.includes(t(s.Category).toLowerCase()));\nreturn [{ json: { ...base, projectType, city, scopeNotes, matchCount: matchedSuppliers.length, matchedSuppliers } }];"
+      },
+      "name": "Match Active Suppliers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5600,
+        -1040
+      ],
+      "id": "7fe003f9-1a71-4b14-9baa-b9756982b494"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "25b34353-31b4-407a-8d9a-317cd7f4a992",
+              "leftValue": "={{ $json.matchCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Any Suppliers Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -5376,
+        -1040
+      ],
+      "id": "b77d00ba-ee35-4daf-b06b-b830acde95a4"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "matchedSuppliers",
+        "include": "allOtherFields",
+        "options": {}
+      },
+      "name": "Split Out",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -5152,
+        -1136
+      ],
+      "id": "b1f91602-2556-4a7d-900a-3016fc54fd0e"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT token_id, raw_token, expires_at FROM p08.issue_token($1, $2, $3, $4, $5, 7)",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [ $json.opportunityId, $json.contactId, $json.matchedSuppliers['Supplier ID'], $json.matchedSuppliers['Supplier Name'], $json.projectType ] }}"
+        }
+      },
+      "name": "Issue RFQ Token",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -4944,
+        -1136
+      ],
+      "id": "bfde7fc0-7c2a-49a9-bbcf-6f8ec203dbc9",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "e853cc5a-f54a-4d92-af31-f83166ba636a",
+              "leftValue": "={{ !!$json.raw_token }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "New Token Issued?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -4720,
+        -1136
+      ],
+      "id": "3824f499-eb13-4a3a-be31-61fd32acadfd"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Split Out').item.json.matchedSuppliers.Email }}",
+        "subject": "=Quote Request: {{ $('Split Out').item.json.projectType }} Materials in {{ $('Split Out').item.json.city }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Split Out').item.json.matchedSuppliers['Contact Person'] }} ({{ $('Split Out').item.json.matchedSuppliers['Supplier Name'] }}),\n\nApex Remodeling & Design has just completed a site visit for a {{ $('Split Out').item.json.projectType }} project in {{ $('Split Out').item.json.city }} and needs material pricing for: {{ $('Split Out').item.json.matchedSuppliers['Materials Supplied'] }}.\n\nProject Scope & Measurements:\n{{ $('Split Out').item.json.scopeNotes }}\n\nStandard Lead Time Listed: {{ $('Split Out').item.json.matchedSuppliers['Lead Time (days)'] }} days\n\nPlease submit your quote within 48 hours using your private link below. The link is for {{ $('Split Out').item.json.matchedSuppliers['Supplier Name'] }} only, works once, and expires on {{ new Date($json.expires_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium' }) }}. Please don't forward it.\n\nhttp://localhost:5678/form/apex-supplier-quote?RFQ%20Token={{ $json.raw_token }}\n\nIf the page shows a temporary error, wait a few minutes and use the same link again — it stays valid until your quote is received.\n\nThank you,\nApex Remodeling & Design Estimating Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send Quote Request Email to Supplier",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -4496,
+        -1248
+      ],
+      "id": "1b9ad2e9-0349-439e-aead-df3fb07d5496",
+      "webhookId": "aaa5be5d-78de-5e1c-90f1-a463be08eb07",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p08.mark_email($1::bigint, $2::boolean)",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [ $('New Token Issued?').item.json.token_id, $json.error ? 'false' : 'true' ] }}"
+        }
+      },
+      "name": "Record Email Result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -4272,
+        -1248
+      ],
+      "id": "e63ae2c0-a677-4ec9-9216-ddc266544b86",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $('Send Quote Request Email to Supplier').all();\nconst failed = results.filter(i => i.json.error).length;\nconst m = $('Match Active Suppliers').first().json;\nconst sent = results.length - failed;\nlet note = 'Automated Supplier Quote Requests via n8n for ' + m.projectType + ' in ' + m.city + ': ' + sent + ' of ' + m.matchCount + ' matched active suppliers emailed.';\nif (failed) note += ' ATTENTION: ' + failed + ' email(s) failed and must be re-sent manually.';\nreturn [{ json: { contactId: m.contactId, customerName: m.customerName, projectType: m.projectType, sent, failed, note } }];"
+      },
+      "name": "Summarise Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4048,
+        -1248
+      ],
+      "id": "c8b88603-eb9e-4e7e-871e-17ebf87eb112"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contactId }}/notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.note }) }}",
+        "options": {}
+      },
+      "name": "Add GHL Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -3824,
+        -1248
+      ],
+      "id": "4f9483dc-6e78-42ed-bfc5-a7f1341cc9c5",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Match Active Suppliers').first().json.contactId }}/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'Chase supplier quotes for ' + $('Match Active Suppliers').first().json.customerName + ' (' + $('Match Active Suppliers').first().json.projectType + ')', dueDate: $now.plus({ days: 2 }).toUTC().toISO(), completed: false }) }}",
+        "options": {}
+      },
+      "name": "Create 48h Follow-Up Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -3616,
+        -1248
+      ],
+      "id": "a599147a-e7aa-44ef-8536-35bd73e172bf",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Match Active Suppliers').first().json.contactId }}/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: ['supplier-quotes-requested'] }) }}",
+        "options": {}
+      },
+      "name": "Add Tag supplier-quotes-requested",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -3392,
+        -1136
+      ],
+      "id": "2aa96ebd-db70-4e68-be8c-b5d27838cc51",
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Match Active Suppliers').first().json.contactId }}/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: ['no-supplier-match'] }) }}",
+        "options": {}
+      },
+      "name": "Add Tag no-supplier-match",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -5152,
+        -816
+      ],
+      "id": "89248bff-e035-479c-8835-d6f3f2fef41f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Match Active Suppliers').first().json.contactId }}/notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: 'ALERT: No active suppliers found in Google Sheet for ' + $('Match Active Suppliers').first().json.projectType + ' in ' + ($('Match Active Suppliers').first().json.city || 'a blank city') + '. Source manually, or fix the project type, city or supplier list and then remove the no-supplier-match tag to retry.' }) }}",
+        "options": {}
+      },
+      "name": "Add No-Match Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4944,
+        -816
+      ],
+      "id": "a5e8c1e2-82c0-4351-b67b-237ff146d491",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Match Active Suppliers').first().json.contactId }}/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'URGENT: Manually source supplier for ' + $('Match Active Suppliers').first().json.customerName + ' (' + $('Match Active Suppliers').first().json.projectType + ' in ' + ($('Match Active Suppliers').first().json.city || 'a blank city') + ')', dueDate: $now.plus({ hours: 4 }).toUTC().toISO(), completed: false }) }}",
+        "options": {}
+      },
+      "name": "Create Urgent Sourcing Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4720,
+        -816
+      ],
+      "id": "0caa6e5d-8396-4318-a507-73226002fdfc",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Pipelines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pipelines": {
+      "main": [
+        [
+          {
+            "node": "Search Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Filter Site Visit Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Site Visit Completed": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Full Contact Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Full Contact Details": {
+      "main": [
+        [
+          {
+            "node": "Not Requested Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not Requested Yet?": {
+      "main": [
+        [
+          {
+            "node": "Read Suppliers Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Suppliers Sheet": {
+      "main": [
+        [
+          {
+            "node": "Match Active Suppliers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Active Suppliers": {
+      "main": [
+        [
+          {
+            "node": "Any Suppliers Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Suppliers Matched?": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add Tag no-supplier-match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Issue RFQ Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue RFQ Token": {
+      "main": [
+        [
+          {
+            "node": "New Token Issued?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Token Issued?": {
+      "main": [
+        [
+          {
+            "node": "Send Quote Request Email to Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add Tag supplier-quotes-requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Quote Request Email to Supplier": {
+      "main": [
+        [
+          {
+            "node": "Record Email Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Email Result": {
+      "main": [
+        [
+          {
+            "node": "Summarise Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise Emails": {
+      "main": [
+        [
+          {
+            "node": "Add GHL Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add GHL Note": {
+      "main": [
+        [
+          {
+            "node": "Create 48h Follow-Up Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create 48h Follow-Up Task": {
+      "main": [
+        [
+          {
+            "node": "Add Tag supplier-quotes-requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Tag supplier-quotes-requested": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Tag no-supplier-match": {
+      "main": [
+        [
+          {
+            "node": "Add No-Match Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add No-Match Note": {
+      "main": [
+        [
+          {
+            "node": "Create Urgent Sourcing Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Urgent Sourcing Task": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": []
+}

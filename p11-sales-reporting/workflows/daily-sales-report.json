@@ -1,0 +1,366 @@
+{
+  "name": "Apex Remodeling - Daily Sales & Leak Report",
+  "nodes": [
+    {
+      "id": "every-day-8-am-central",
+      "name": "Every Day 8 AM Central",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "http-request-get-pipelines",
+      "name": "HTTP Request - Get Pipelines",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/opportunities/pipelines",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "YOUR_GHL_LOCATION_ID"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "http-request-get-opportunities",
+      "name": "HTTP Request - Get Opportunities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/opportunities/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "location_id",
+              "value": "YOUR_GHL_LOCATION_ID"
+            },
+            {
+              "name": "pipeline_id",
+              "value": "={{ $('HTTP Request - Get Pipelines').first().json.pipelines.find(p => p.name === 'Sales Pipeline').id }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.meta.nextPageUrl }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.meta?.nextPageUrl }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "get-previous-report-rows",
+      "name": "Get Previous Report Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_REPORT_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Daily Summary",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "code-build-report",
+      "name": "Code - Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const PIPELINE = 'Sales Pipeline';\nconst STUCK_DAYS = 5;\nconst pipelines = $('HTTP Request - Get Pipelines').first().json.pipelines || [];\nconst sales = pipelines.find(p => p.name === PIPELINE);\nif (!sales) throw new Error(`Pipeline \"${PIPELINE}\" not found in GoHighLevel`);\n\n// Read every page, drop repeats, and keep Sales Pipeline only (Jobs / Lost Leads cards are not sales deals)\nconst seen = new Set();\nconst opps = $('HTTP Request - Get Opportunities').all()\n  .flatMap(i => i.json.opportunities || [])\n  .filter(o => o.pipelineId === sales.id && !seen.has(o.id) && seen.add(o.id));\n\nconst prevRows = $('Get Previous Report Rows').all().map(i => i.json).filter(r => r && r['Report Date']);\nconst prev = prevRows.length ? prevRows[prevRows.length - 1] : null;\n\nconst stageName = Object.fromEntries((sales.stages || []).map(s => [s.id, s.name]));\nconst now = Date.now(), DAY = 86400000;\nconst counts = {}, stuck = [];\nlet won = 0, lost = 0, open = 0, openValue = 0, wonValue = 0, newDeals = 0;\n\nfor (const o of opps) {\n  const value = Number(o.monetaryValue || 0);\n  if (new Date(o.createdAt).getTime() >= now - DAY) newDeals++;\n  if (o.status === 'won') { won++; wonValue += value; continue; }\n  if (o.status === 'lost') { lost++; continue; }\n  if (o.status !== 'open') continue; // abandoned deals are neither open, won nor lost\n  const stage = stageName[o.pipelineStageId] || 'Unknown';\n  counts[stage] = (counts[stage] || 0) + 1;\n  open++; openValue += value;\n  // Time in stage, not last edit: editing a note must not reset the clock\n  const since = new Date(o.lastStageChangeAt || o.createdAt).getTime();\n  if (stage === 'Estimate Sent' && now - since > STUCK_DAYS * DAY)\n    stuck.push({ name: o.name, value, days: Math.floor((now - since) / DAY) });\n}\nstuck.sort((a, b) => b.value - a.value);\n\nconst money = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst delta = (curr, key, fmt = String) => {\n  if (!prev || prev[key] === undefined || prev[key] === '') return '';\n  const d = curr - Number(String(prev[key]).replace(/[$,]/g, ''));\n  return ` (${d < 0 ? '-' : '+'}${fmt(Math.abs(d))})`;\n};\nconst c = s => counts[s] || 0;\nconst stuckValue = stuck.reduce((t, s) => t + s.value, 0);\nconst notes = [\n  prev ? `Compared with previous run ${prev['Report Date']}` : 'First run - no previous row to compare',\n  c('Contract Signed') ? `${c('Contract Signed')} open in Contract Signed` : '',\n  stuck.length ? `${money(stuckValue)} at risk in stuck estimates` : 'No stuck estimates',\n].filter(Boolean).join(' | ');\n\nconst row = {\n  'Report Date': $now.setZone('America/Chicago').toFormat('yyyy-MM-dd HH:mm'),\n  'New Enquiry': c('New Enquiry'), 'Contacted': c('Contacted'),\n  'Site Visit Booked': c('Site Visit Booked'), 'Site Visit Completed': c('Site Visit Completed'),\n  'Estimate Sent': c('Estimate Sent'), 'Total Open Deals': open,\n  'WonCount': won, 'LostCount': lost, 'Open Pipeline Value ($)': openValue,\n  'New Deals (24h)': newDeals, 'Stuck Estimates (>5d)': stuck.length, 'Summary Notes': notes,\n};\n\nconst line = (label, value, bold) => `<tr><td style=\"padding:8px 12px;border:1px solid #cbd5e1;\">${bold ? `<strong>${label}</strong>` : label}</td><td style=\"padding:8px 12px;border:1px solid #cbd5e1;text-align:right;\">${bold ? `<strong>${value}</strong>` : value}</td></tr>`;\nconst stages = ['New Enquiry', 'Contacted', 'Site Visit Booked', 'Site Visit Completed', 'Estimate Sent'];\nconst stuckBox = stuck.length\n  ? `<div style=\"margin-top:16px;padding:12px;border:2px solid #dc2626;background:#fef2f2;color:#7f1d1d;\"><strong>Money at risk: ${stuck.length} estimate(s) stuck more than ${STUCK_DAYS} days (${money(stuckValue)})</strong><ul>${stuck.map(s => `<li>${esc(s.name)}: ${money(s.value)}, ${s.days} days</li>`).join('')}</ul></div>`\n  : `<div style=\"margin-top:16px;padding:12px;border:1px solid #16a34a;background:#f0fdf4;color:#14532d;\">No estimates have been stuck for more than ${STUCK_DAYS} days.</div>`;\nconst html = `<div style=\"font-family:Arial,sans-serif;color:#0f172a;max-width:560px;\">\n<h2>Apex Remodeling &amp; Design: Daily Sales &amp; Leak Report</h2>\n<p>${row['Report Date']} Central. Changes in brackets are against the previous run.</p>\n<table style=\"border-collapse:collapse;width:100%;\"><tr style=\"background:#1e293b;color:#ffffff;\"><th style=\"padding:8px 12px;text-align:left;\">Metric / Stage</th><th style=\"padding:8px 12px;text-align:right;\">Count / Value</th></tr>\n${stages.map(s => line(s, c(s) + delta(c(s), s))).join('\\n')}\n${c('Contract Signed') ? line('Contract Signed (still open)', c('Contract Signed')) : ''}\n${line('Total Open Deals', open + delta(open, 'Total Open Deals'), true)}\n${line('Won', won + delta(won, 'WonCount') + `, ${money(wonValue)}`, true)}\n${line('Lost', lost + delta(lost, 'LostCount'))}\n${line('Open Pipeline Value', money(openValue) + delta(openValue, 'Open Pipeline Value ($)', money), true)}\n${line('New Deals (last 24h)', newDeals)}\n</table>${stuckBox}</div>`;\n\nreturn [{ json: { row, html, wonDelta: won + delta(won, 'WonCount') } }];"
+      }
+    },
+    {
+      "id": "sheet-row-only",
+      "name": "Sheet Row Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $input.first().json.row }];"
+      }
+    },
+    {
+      "id": "append-row-in-daily-summary",
+      "name": "Append Row in Daily Summary",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_REPORT_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Daily Summary",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "send-html-report-to-owner",
+      "name": "Send HTML Report to Owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@gmail.com",
+        "subject": "=Apex Remodeling Daily Pipeline Report: {{ $('Code - Build Report').first().json.row['Report Date'] }}",
+        "message": "={{ $('Code - Build Report').first().json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "0d1b839a-6012-5f6d-9986-499dd100390e",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Pipelines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Day 8 AM Central": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Pipelines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Get Pipelines": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Get Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Get Previous Report Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previous Report Rows": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Build Report": {
+      "main": [
+        [
+          {
+            "node": "Sheet Row Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Row Only": {
+      "main": [
+        [
+          {
+            "node": "Append Row in Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Row in Daily Summary": {
+      "main": [
+        [
+          {
+            "node": "Send HTML Report to Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID"
+  },
+  "active": false
+}

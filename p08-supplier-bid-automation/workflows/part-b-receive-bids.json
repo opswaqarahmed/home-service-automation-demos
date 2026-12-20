@@ -1,0 +1,425 @@
+{
+  "name": "Apex Remodeling — Supplier Bid Reply & Lowest-Quote Write-Back",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Apex Remodeling & Design — Supplier Quote Submission",
+        "formDescription": "Enter your material quote for this RFQ. Your private link works once.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "RFQ Token",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Quoted Price",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Lead Time in Days",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "path": "apex-supplier-quote"
+        }
+      },
+      "name": "Supplier Bid Submission Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -2176,
+        560
+      ],
+      "id": "85a57a41-d6b9-46d3-943b-bd6b6132231b",
+      "webhookId": "a1e26998-f11b-5e42-9417-140d95b5948b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM p08.submit_bid($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ [ String($json['RFQ Token'] ?? ''), String($json['Quoted Price'] ?? ''), String($json['Lead Time in Days'] ?? '') ] }}"
+        }
+      },
+      "name": "Submit Bid Atomically",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1920,
+        560
+      ],
+      "id": "e9848632-d939-425c-b7cd-2edec8632296",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "LeadFlow P08 Token Store"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "4d7373d9-7628-420e-ab0e-53b945d306c5",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "accepted",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "accepted"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "4834c7db-f7e8-41b7-ba6a-f76e3862b763",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "already_submitted",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "already_submitted"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "dfa5e241-5722-43f4-a266-4a91b779d8e2",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "bad_input",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "bad_input"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "93ac580e-0d44-469a-b51c-74daf0ab2332",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "duplicate_bid",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "duplicate_bid"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Route by Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -1664,
+        464
+      ],
+      "id": "0b3ec217-3360-4a08-8e29-0fe8bcf14826"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Quote received",
+        "completionMessage": "=Thank you, {{ $json.supplier_name }}. Your quote of ${{ Number($json.quoted_price).toLocaleString('en-US') }} was received. You can close this page.",
+        "options": {}
+      },
+      "name": "Quote Received",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        160
+      ],
+      "id": "4a1e8136-c86b-4a70-a1d9-ac1cebca5bdb",
+      "webhookId": "649166bf-ea3f-504a-9210-891e011d5139"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Quote already received",
+        "completionMessage": "=We already have your quote of ${{ Number($json.quoted_price).toLocaleString('en-US') }} from {{ new Date($json.submitted_at).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }) }} (Central Time). Nothing else is needed. To change it, reply to the RFQ email.",
+        "options": {}
+      },
+      "name": "Quote Already Received",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        352
+      ],
+      "id": "056312ec-c6ad-4d15-ba5b-0c37633f43b7",
+      "webhookId": "4755b2cb-73bf-5d7c-bd0f-502962b01cb1"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Please check your numbers",
+        "completionMessage": "Enter a price greater than 0 and a whole-number lead time between 0 and 365 days, then open your link again and resubmit. Your link is still valid.",
+        "options": {}
+      },
+      "name": "Check Your Numbers",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        528
+      ],
+      "id": "1edeac9d-4233-4e55-b7ec-5c78d2b18f28",
+      "webhookId": "52706773-2559-5484-8826-5ac079ad658c"
+    },
+    {
+      "parameters": {
+        "sendTo": "owner@example.com",
+        "subject": "P08: re-issued link used by a supplier that already bid",
+        "emailType": "text",
+        "message": "A re-issued link was used for a supplier that already bid. Check p08.v_recent_attempts in the token store.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Alert Owner - Duplicate Bid",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -1392,
+        704
+      ],
+      "id": "e77a6df5-5a01-4eaf-a8c5-1295fce84b41",
+      "webhookId": "21eefc08-21d1-5d10-aedb-44247ee83319",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "This link can't be used",
+        "completionMessage": "This quote link is not valid or has expired. Please reply to the RFQ email and we'll send you a new one.",
+        "options": {}
+      },
+      "name": "Link Cannot Be Used",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        704
+      ],
+      "id": "64b66a14-ee3f-44d5-9796-0b80a9287ef0",
+      "webhookId": "fd8adbde-4902-52e7-91e0-aab3fe825657"
+    },
+    {
+      "parameters": {
+        "sendTo": "owner@example.com",
+        "subject": "P08 Part B: bid could not be saved",
+        "emailType": "text",
+        "message": "A supplier bid could not be saved because of a database error. Nothing was saved and the supplier link is still valid. Check that PostgreSQL is running.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Alert Owner - Database Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -1392,
+        912
+      ],
+      "id": "07ae2ad4-207f-457b-93bd-253e8e7ed35c",
+      "webhookId": "b722677d-9016-5b82-b958-a3787350fe85",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Temporary problem",
+        "completionMessage": "We couldn't save your quote because of a temporary problem. Your link is still valid — please try again in a few minutes.",
+        "options": {}
+      },
+      "name": "Temporary Problem",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        912
+      ],
+      "id": "30d20726-f0e9-41dc-958b-f92f35fdc47e",
+      "webhookId": "32b6e463-7bf4-5c51-96f0-b9800f665d5e"
+    }
+  ],
+  "connections": {
+    "Supplier Bid Submission Form": {
+      "main": [
+        [
+          {
+            "node": "Submit Bid Atomically",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Bid Atomically": {
+      "main": [
+        [
+          {
+            "node": "Route by Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Owner - Database Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Outcome": {
+      "main": [
+        [
+          {
+            "node": "Quote Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quote Already Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Your Numbers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Owner - Duplicate Bid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Link Cannot Be Used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Owner - Duplicate Bid": {
+      "main": [
+        [
+          {
+            "node": "Link Cannot Be Used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Owner - Database Error": {
+      "main": [
+        [
+          {
+            "node": "Temporary Problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": []
+}

@@ -1,0 +1,16 @@
+PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) — running P08 token lifecycle tests
+
+[PASS] T01 Valid first submission — outcome=accepted, token=Submitted, bids=1, supplier bound=SUP-001, sync version=(1, 0)
+[PASS] T02 Reuse of a submitted token — outcome=already_submitted, bids=1, stored price unchanged=8500.0
+[PASS] T03 Expired token — outcome=expired, bids=0
+[PASS] T04 Invalid token (random UUID, junk, SQL-injection string) — outcomes=['invalid', 'invalid', 'invalid'], bids=0
+[PASS] T05 Missing token (empty, spaces, null) — outcomes=['missing', 'missing', 'missing'], bids=0
+[PASS] T06 Two (and 25) simultaneous submissions with the same token — interleaved: A=accepted, B waited on row lock=True, B=already_submitted, bids=1; stress 20 rounds x 25 parallel: failures=none (exactly 1 accepted per round)
+[PASS] T06-control Control: previous check-then-set design under the same race — naive design accepted 25 bids for one token (expected >1, proving the harness detects races)
+[PASS] T07 Bid-saving failure — error raised to n8n='simulated disk/constraint failure', token after failure=Open (not consumed), bids=0, supplier retry=accepted
+[PASS] T08 GHL update fails after the bid is saved — Part C run 1=failed, pending after failure=1, bid kept=Submitted, supplier resubmit=already_submitted, Part C run 2=synced; after 2nd bid: GHL lowest=7200.0, summary='Lowest Bid: ChefLine Appliances ($7,200). All Bids: 1. ChefL...'
+[PASS] T09 Duplicate request / retry — price 0 -> bad_input (token kept), fix+retry -> accepted, double-click -> already_submitted (shows stored $8,500), Part A re-run after bid -> no token, Part A re-run with open token -> no token, bids=1
+[PASS] T10 Recovery after an interrupted execution — (a) killed before commit -> token Open, retry accepted; (b) killed after commit -> pending=1; (c) killed holding lease -> 2nd run nothing_to_do, after expiry synced; (d) bid arrived during a v2 sync -> still pending=1, next run synced, GHL lowest=6900.0
+[PASS] T11 Revoked token, supplier/RFQ binding, no raw tokens stored — revoked -> revoked, reissued -> accepted, old link after reissue -> revoked, bid bound to ('SUP-001', 'OPP-RACHEL'), raw token found in DB/logs=False
+
+12/12 passed

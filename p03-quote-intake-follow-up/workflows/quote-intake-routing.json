@@ -1,0 +1,1180 @@
+{
+  "name": "Apex Remodeling – Quote Intake & Routing",
+  "nodes": [
+    {
+      "id": "0f54b8df-7f77-4c00-9f6d-eced4f63fcc9",
+      "name": "Quote Request Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "610e4fb7-2215-5b6d-b0bf-d8391517f952",
+      "parameters": {
+        "path": "apex-quote-request",
+        "formTitle": "Apex Remodeling & Design — Free Quote",
+        "formDescription": "Reference / Demo Build. Tell us about your project and our team will contact you within 24 hours.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full Name",
+              "fieldName": "full_name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "fieldName": "phone",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "City / Area",
+              "fieldName": "city_area",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Service Needed",
+              "fieldName": "service_needed",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Kitchen Remodel"
+                  },
+                  {
+                    "option": "Bathroom Remodel"
+                  },
+                  {
+                    "option": "Interior Painting"
+                  },
+                  {
+                    "option": "Flooring"
+                  },
+                  {
+                    "option": "Full Home Renovation"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Estimated Budget",
+              "fieldName": "estimated_budget",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under $10,000"
+                  },
+                  {
+                    "option": "$10,000 - $50,000"
+                  },
+                  {
+                    "option": "$50,000+"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Project Timeline",
+              "fieldName": "project_timeline",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project Details",
+              "fieldName": "project_details",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1677895-7503-48f9-8ad0-cc58a8caa646",
+      "name": "Clean Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7ffb6f29-c8d0-46ab-87a6-2a8ec6a671ea",
+              "name": "leadId",
+              "value": "={{ 'APX-' + $now.setZone('America/Chicago').toFormat('yyyyMMdd-HHmmss') + '-' + Math.random().toString(36).slice(2,6).toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "93c7db9c-ac1d-4744-b4ad-a6730cc8ca0b",
+              "name": "submittedAt",
+              "value": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}",
+              "type": "string"
+            },
+            {
+              "id": "67b619d6-27ff-413c-8f81-6397672671a3",
+              "name": "fullName",
+              "value": "={{ String($json['full_name'] ?? $json['Full Name'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "4add81f3-b61b-42a1-8337-510f0e828803",
+              "name": "email",
+              "value": "={{ String($json['email'] ?? $json['Email'] ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "f62f7269-65c4-4130-8ac6-54fd26f324d4",
+              "name": "phone",
+              "value": "={{ String($json['phone'] ?? $json['Phone'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "57a5538f-aef8-49f8-9ff0-1e90ba15b7e2",
+              "name": "cityArea",
+              "value": "={{ String($json['city_area'] ?? $json['City / Area'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "9b38dea2-0528-49ea-b63d-bbdc342f69b6",
+              "name": "service",
+              "value": "={{ String($json['service_needed'] ?? $json['Service Needed'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "142078a5-393c-42e7-9b3b-61ce172f1ac7",
+              "name": "budget",
+              "value": "={{ String($json['estimated_budget'] ?? $json['Estimated Budget'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "9f9275b8-5b8c-43d6-baf8-c3e37248cc04",
+              "name": "timeline",
+              "value": "={{ String($json['project_timeline'] ?? $json['Project Timeline'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "e1f0fdb6-4573-41f9-b784-6ffcc772fdda",
+              "name": "details",
+              "value": "={{ String($json['project_details'] ?? $json['Project Details'] ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "4da5e058-0052-4718-84ed-8f14ab92587c",
+              "name": "priority",
+              "value": "={{ String($json['estimated_budget'] ?? $json['Estimated Budget'] ?? '').trim() === '$50,000+' ? 'High' : 'Normal' }}",
+              "type": "string"
+            },
+            {
+              "id": "5ede553c-6a10-4900-9f2f-a0a6568ee102",
+              "name": "status",
+              "value": "New",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "80e7b8ef-912e-4153-9335-c24c213c10f5",
+      "name": "Find Existing Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        200
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c70a674e-3660-4f81-9fda-62b397eff1e1",
+      "name": "Resolve Lead ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Preserve the original Lead ID when this normalized email already exists in the sheet.\nconst lead = $('Clean Lead Data').first().json;\nif (!lead.email || !lead.email.includes('@')) {\n  throw new Error('Rejected submission: missing or invalid email after normalization.');\n}\nconst matches = $input.all()\n  .map(i => i.json)\n  .filter(r => r && r['Lead ID'] && String(r['Email'] ?? '').trim().toLowerCase() === lead.email);\nconst existing = matches[0];\nreturn [{ json: {\n  ...lead,\n  leadId: existing ? String(existing['Lead ID']) : lead.leadId,\n  isRepeatSubmission: Boolean(existing),\n  duplicateRowsFound: matches.length\n} }];"
+      }
+    },
+    {
+      "id": "f7d1b26b-c12a-4e82-ace9-2e82fb1c3200",
+      "name": "Route by Service",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7e9f0421-0504-477e-920e-b564802f2780",
+                    "leftValue": "={{ $json.service }}",
+                    "rightValue": "Kitchen Remodel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Kitchen Remodel"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e1496780-2433-4acd-a5e6-f5e34e3740b6",
+                    "leftValue": "={{ $json.service }}",
+                    "rightValue": "Bathroom Remodel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bathroom Remodel"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0f8178c6-c4a6-41c2-8378-103a463fd558",
+                    "leftValue": "={{ $json.service }}",
+                    "rightValue": "Interior Painting",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Interior Painting"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "35fa4688-7af9-45ef-a229-4d64d9cc26e5",
+                    "leftValue": "={{ $json.service }}",
+                    "rightValue": "Flooring",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Flooring"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "709a9834-35af-4bc4-a2d5-85f192965c06",
+                    "leftValue": "={{ $json.service }}",
+                    "rightValue": "Full Home Renovation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Full Home Renovation"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unrecognized Service"
+        }
+      }
+    },
+    {
+      "id": "3b5c24e8-5786-41dd-80d1-71db5378f944",
+      "name": "Assign Kitchen Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1ca30d9-3124-40ad-90f1-a52633472c42",
+              "name": "assignedTeam",
+              "value": "Mike — Kitchen Specialist",
+              "type": "string"
+            },
+            {
+              "id": "a83acfde-daaa-4c13-ac9d-4a9dd491380a",
+              "name": "teamEmail",
+              "value": "you+kitchen@example.com",
+              "type": "string"
+            },
+            {
+              "id": "ce62dafa-1f91-4044-a20f-e6573be95ae2",
+              "name": "priceRange",
+              "value": "$25,000–$75,000",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "34db2e52-1b4c-43d4-8931-77662118b84a",
+      "name": "Assign Bathroom Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        40
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8954b5c1-226c-4343-b3cf-6982986552f0",
+              "name": "assignedTeam",
+              "value": "Sarah — Bath Specialist",
+              "type": "string"
+            },
+            {
+              "id": "b5d3fa6c-08c4-4861-9c94-b6afbab5d482",
+              "name": "teamEmail",
+              "value": "you+bath@example.com",
+              "type": "string"
+            },
+            {
+              "id": "f68fe00c-a65b-48fa-b530-1505cb7de612",
+              "name": "priceRange",
+              "value": "$12,000–$35,000",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "71a5de36-a8f6-4de1-b0c5-bab893bfa2c2",
+      "name": "Assign Painting Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "870b3a72-1158-448f-8643-011661be9d71",
+              "name": "assignedTeam",
+              "value": "Omar — Painting Lead",
+              "type": "string"
+            },
+            {
+              "id": "2b8d60b2-4441-4db2-8444-31209c1d1e0d",
+              "name": "teamEmail",
+              "value": "you+paint@example.com",
+              "type": "string"
+            },
+            {
+              "id": "e72aec9b-3d08-4425-a1cf-f1cf5d3a5158",
+              "name": "priceRange",
+              "value": "$2,500–$8,500",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "89de4cdd-03da-4321-ab2b-baa1523e4887",
+      "name": "Assign Flooring Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        360
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6bc97604-569c-4028-b717-027f412adb1c",
+              "name": "assignedTeam",
+              "value": "Kevin — Flooring Lead",
+              "type": "string"
+            },
+            {
+              "id": "057f172a-a063-4c76-9564-326dceab1494",
+              "name": "teamEmail",
+              "value": "you+flooring@example.com",
+              "type": "string"
+            },
+            {
+              "id": "92e48502-25b6-436a-a625-f0dcde6c7ff3",
+              "name": "priceRange",
+              "value": "$4,000–$15,000",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5463104b-68e9-4c96-b276-2fd93e620b3e",
+      "name": "Assign Full Home Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        520
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "afe702c7-ca86-479e-8d0c-fd1143105d6a",
+              "name": "assignedTeam",
+              "value": "Waqar — Senior Project Director",
+              "type": "string"
+            },
+            {
+              "id": "f0862c16-7e0f-482f-aab5-1cb4975bfe1d",
+              "name": "teamEmail",
+              "value": "you+fullhome@example.com",
+              "type": "string"
+            },
+            {
+              "id": "85b4c212-d544-4b8b-9b09-d947ad88ffa5",
+              "name": "priceRange",
+              "value": "$80,000–$250,000+",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6a918786-9b52-4ca8-b4b5-981ac52a073d",
+      "name": "Unrecognized Service",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        700
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'Unrecognized Service Needed value: \"' + $json.service + '\" (Lead ' + $json.leadId + '). Lead not saved.' }}"
+      }
+    },
+    {
+      "id": "3900c82c-0e5b-464a-a9aa-c8107be8482f",
+      "name": "Save Lead (Append or Update)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1440,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Submitted At",
+              "displayName": "Submitted At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Full Name",
+              "displayName": "Full Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "City / Area",
+              "displayName": "City / Area",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Service Needed",
+              "displayName": "Service Needed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Estimated Budget",
+              "displayName": "Estimated Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Project Timeline",
+              "displayName": "Project Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Project Details",
+              "displayName": "Project Details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assigned Team",
+              "displayName": "Assigned Team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Team Email",
+              "displayName": "Team Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Price Range",
+              "displayName": "Price Range",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Last Follow Up",
+              "displayName": "Last Follow Up",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "value": {
+            "Lead ID": "={{ $json.leadId }}",
+            "Submitted At": "={{ $json.submittedAt }}",
+            "Full Name": "={{ $json.fullName }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "City / Area": "={{ $json.cityArea }}",
+            "Service Needed": "={{ $json.service }}",
+            "Estimated Budget": "={{ $json.budget }}",
+            "Project Timeline": "={{ $json.timeline }}",
+            "Project Details": "={{ $json.details }}",
+            "Priority": "={{ $json.priority }}",
+            "Assigned Team": "={{ $json.assignedTeam }}",
+            "Team Email": "={{ $json.teamEmail }}",
+            "Price Range": "={{ $json.priceRange }}",
+            "Status": "New",
+            "Last Follow Up": "={{ '' }}"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "54faae97-bc09-4b10-8455-c32b08703350",
+      "name": "Email Customer Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Save Lead (Append or Update)').item.json['Email'] }}",
+        "subject": "={{ 'We received your ' + $('Save Lead (Append or Update)').item.json['Service Needed'] + ' quote request — Ref ' + $('Save Lead (Append or Update)').item.json['Lead ID'] }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Save Lead (Append or Update)').item.json['Full Name'] }},\n\nThank you for contacting Apex Remodeling & Design. We have received your quote request.\n\nReference (Lead ID): {{ $('Save Lead (Append or Update)').item.json['Lead ID'] }}\nService requested: {{ $('Save Lead (Append or Update)').item.json['Service Needed'] }}\nTypical price range for this service: {{ $('Save Lead (Append or Update)').item.json['Price Range'] }}\n\nYour assigned team member, {{ $('Save Lead (Append or Update)').item.json['Assigned Team'] }}, will contact you within 24 hours to discuss your project.\n\nBest regards,\nApex Remodeling & Design\nDallas / Plano, Texas\n\n(Reference / Demo Build — synthetic data only.)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "d636c2e0-2b01-580a-ab57-353101916a05"
+    },
+    {
+      "id": "4d5d21dd-fa6f-451e-b7f5-7f9d7c6b4de1",
+      "name": "Flag Customer Email Failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        360
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1c160e3e-63a3-43bc-9c55-886985de35d7",
+              "name": "customerEmailFailed",
+              "value": "={{ true }}",
+              "type": "boolean"
+            },
+            {
+              "id": "d4ef8ea2-1287-42db-8105-375093d3aa77",
+              "name": "customerEmailError",
+              "value": "={{ $json.error?.message ?? 'unknown error' }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e2816423-4afe-43e7-9ef6-768afe2ae878",
+      "name": "Email Assigned Team",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        200
+      ],
+      "retryOnFail": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Save Lead (Append or Update)').item.json['Team Email'] }}",
+        "subject": "={{ ($('Save Lead (Append or Update)').item.json['Priority'] === 'High' ? '[High priority] ' : '') + 'New ' + $('Save Lead (Append or Update)').item.json['Service Needed'] + ' lead — ' + $('Save Lead (Append or Update)').item.json['Full Name'] + ' (' + $('Save Lead (Append or Update)').item.json['Lead ID'] + ')' }}",
+        "emailType": "text",
+        "message": "=New quote request assigned to {{ $('Save Lead (Append or Update)').item.json['Assigned Team'] }}.\n{{ $('Flag Customer Email Failure').isExecuted ? '\\nWARNING: the customer confirmation email FAILED to send. Please contact the customer directly.\\n' : '' }}\nPriority: {{ $('Save Lead (Append or Update)').item.json['Priority'] }}\nLead ID: {{ $('Save Lead (Append or Update)').item.json['Lead ID'] }}\nSubmitted At: {{ $('Save Lead (Append or Update)').item.json['Submitted At'] }}\nRepeat submission: {{ $('Resolve Lead ID').item.json.isRepeatSubmission ? 'Yes (existing row updated)' : 'No' }}\n\nName: {{ $('Save Lead (Append or Update)').item.json['Full Name'] }}\nEmail: {{ $('Save Lead (Append or Update)').item.json['Email'] }}\nPhone: {{ $('Save Lead (Append or Update)').item.json['Phone'] }}\nCity / Area: {{ $('Save Lead (Append or Update)').item.json['City / Area'] }}\nService Needed: {{ $('Save Lead (Append or Update)').item.json['Service Needed'] }}\nEstimated Budget: {{ $('Save Lead (Append or Update)').item.json['Estimated Budget'] }}\nProject Timeline: {{ $('Save Lead (Append or Update)').item.json['Project Timeline'] }}\nTypical Price Range: {{ $('Save Lead (Append or Update)').item.json['Price Range'] }}\n\nProject Details:\n{{ $('Save Lead (Append or Update)').item.json['Project Details'] || '(none provided)' }}\n\nPlease contact this homeowner within 24 hours.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "eabe0ea4-8645-5e52-8f4a-7d0f3c044d41"
+    },
+    {
+      "id": "16fafff3-b6de-4974-8a22-b88abd762fd2",
+      "name": "Customer Email Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2400,
+        200
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "1433cf28-fe40-45f0-8aea-f674ca8f232e",
+              "leftValue": "={{ $('Flag Customer Email Failure').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "da4bcc8d-d52a-4410-88e5-05cc461f9bb8",
+      "name": "Raise Customer Email Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'Customer confirmation email failed for Lead ' + $('Save Lead (Append or Update)').item.json['Lead ID'] + '. Lead was saved and team was alerted. Not retried to avoid duplicates.' }}"
+      }
+    }
+  ],
+  "connections": {
+    "Quote Request Form": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Lead": {
+      "main": [
+        [
+          {
+            "node": "Resolve Lead ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Lead ID": {
+      "main": [
+        [
+          {
+            "node": "Route by Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Service": {
+      "main": [
+        [
+          {
+            "node": "Assign Kitchen Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assign Bathroom Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assign Painting Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assign Flooring Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assign Full Home Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unrecognized Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Kitchen Team": {
+      "main": [
+        [
+          {
+            "node": "Save Lead (Append or Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Bathroom Team": {
+      "main": [
+        [
+          {
+            "node": "Save Lead (Append or Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Painting Team": {
+      "main": [
+        [
+          {
+            "node": "Save Lead (Append or Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Flooring Team": {
+      "main": [
+        [
+          {
+            "node": "Save Lead (Append or Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Full Home Team": {
+      "main": [
+        [
+          {
+            "node": "Save Lead (Append or Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead (Append or Update)": {
+      "main": [
+        [
+          {
+            "node": "Email Customer Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Customer Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Email Assigned Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag Customer Email Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag Customer Email Failure": {
+      "main": [
+        [
+          {
+            "node": "Email Assigned Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Assigned Team": {
+      "main": [
+        [
+          {
+            "node": "Customer Email Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Email Failed?": {
+      "main": [
+        [
+          {
+            "node": "Raise Customer Email Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

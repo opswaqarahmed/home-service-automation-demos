@@ -1,0 +1,643 @@
+{
+  "name": "LeadFlow Home - Demo Data Seeder (Internal QA Only)",
+  "nodes": [
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "get-pipelines",
+      "name": "Get Pipelines",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/opportunities/pipelines",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "YOUR_GHL_LOCATION_ID"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "get-existing-demo-opportunities",
+      "name": "Get Existing Demo Opportunities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.leadconnectorhq.com/opportunities/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "location_id",
+              "value": "YOUR_GHL_LOCATION_ID"
+            },
+            {
+              "name": "pipeline_id",
+              "value": "={{ $('Get Pipelines').first().json.pipelines.find(p => p.name === 'Sales Pipeline').id }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.meta.nextPageUrl }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.meta?.nextPageUrl }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "read-seed-data-tab",
+      "name": "Read Seed Data Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SEED_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seed Data",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "validate-deduplicate-prepare-rows",
+      "name": "Validate, Deduplicate & Prepare Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const pipelines = $('Get Pipelines').first().json.pipelines || [];\nconst sales = pipelines.find(p => p.name === 'Sales Pipeline');\nif (!sales) throw new Error('Sales Pipeline not found in GoHighLevel');\nconst stageId = Object.fromEntries((sales.stages || []).map(s => [s.name.trim().toLowerCase(), s.id]));\nconst MAX_ROW = 60; // lower this for a small trial run\nconst LOCATION_ID = 'YOUR_GHL_LOCATION_ID';\n\n// Emails already seeded: an existing Sales Pipeline deal means this row is done\nconst done = new Set($('Get Existing Demo Opportunities').all()\n  .flatMap(i => i.json.opportunities || [])\n  .filter(o => o.pipelineId === sales.id)\n  .map(o => (o.contact?.email || '').trim().toLowerCase()).filter(Boolean));\nconst seen = new Set();\nconst txt = v => String(v ?? '').trim();\n\nreturn $input.all().filter(i => txt(i.json['Row #']) && Number(i.json['Row #']) <= MAX_ROW).map(({ json: r }) => {\n  const email = txt(r.Email).toLowerCase(), first = txt(r['First Name']), last = txt(r['Last Name']);\n  const source = txt(r.Source) || 'Unknown', stage = txt(r['Pipeline Stage']);\n  const status = txt(r.Status).toLowerCase() || 'open';\n  const value = Number(String(r['Monetary Value'] ?? '').replace(/[$,\\s]/g, '')) || 0;\n  let outcome = 'created';\n  const reasons = [];\n  if (!email || !first) { outcome = 'failed'; reasons.push('Missing required contact email/name'); }\n  // Never touch a contact that is not one of our +seedNN test aliases: cleanup deletes by tag\n  else if (!/\\+seed\\d+@/.test(email)) { outcome = 'failed'; reasons.push('Email is not a +seedNN test alias, blocked for safety'); }\n  else if (seen.has(email)) { outcome = 'skipped'; reasons.push('Duplicate email earlier in sheet'); }\n  else if (done.has(email)) { outcome = 'skipped'; reasons.push('Duplicate email, already seeded in GHL'); }\n  else if (!stageId[stage.toLowerCase()]) { outcome = 'failed'; reasons.push(`Unknown pipeline stage \"${stage}\"`); }\n  else if (!['open', 'won', 'lost'].includes(status)) { outcome = 'failed'; reasons.push(`Unknown status \"${status}\"`); }\n  if (email) seen.add(email);\n  if (outcome === 'created') {\n    if (!txt(r.Source)) reasons.push(\"Warning: missing lead source defaulted to 'Unknown'\");\n    if (!value) reasons.push('Warning: zero monetary value, needs estimate valuation');\n    if (!reasons.length) reasons.push('Created');\n  }\n  const tags = ['demo-data'];\n  // Keeps the live P08 supplier-quote workflow from emailing suppliers about demo deals\n  if (stage.toLowerCase() === 'site visit completed') tags.push('supplier-quotes-requested');\n  const customFields = [\n    { key: 'project_type', field_value: txt(r['Project Type']) },\n    { key: 'budget_range', field_value: txt(r['Budget Range']) },\n    { key: 'lost_reason', field_value: txt(r['Lost Reason']) },\n  ].filter(f => f.field_value);\n  const name = `${first} ${last}`.trim();\n  return { json: {\n    rowNo: Number(r['Row #']), name, email, source, stage, status, value, outcome, reason: reasons.join('; '),\n    contactPayload: { locationId: LOCATION_ID, firstName: first, lastName: last, email, city: txt(r.City), source, tags,\n      dnd: true, dndSettings: { Email: { status: 'active', message: 'Demo data', code: '' } }, customFields },\n    oppPayload: { locationId: LOCATION_ID, pipelineId: sales.id, pipelineStageId: stageId[stage.toLowerCase()],\n      name: `${name} - ${txt(r['Project Type'])} (${txt(r.City)})`, status, source, monetaryValue: value },\n  } };\n});"
+      }
+    },
+    {
+      "id": "should-create-in-ghl-",
+      "name": "Should Create in GHL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.outcome === 'created' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "loop-over-items",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "wait-300ms",
+      "name": "Wait 300ms",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        0
+      ],
+      "parameters": {
+        "amount": 0.3
+      },
+      "webhookId": "4937c871-a1a9-597e-9d0a-6d227966c9af"
+    },
+    {
+      "id": "upsert-contact",
+      "name": "Upsert Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Loop Over Items').first().json.contactPayload) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "contact-saved-",
+      "name": "Contact Saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !!$json.contact?.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "create-opportunity",
+      "name": "Create Opportunity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/opportunities/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ...$('Loop Over Items').first().json.oppPayload, contactId: $json.contact.id }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "GHL P08 API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "record-row-result",
+      "name": "Record Row Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $('Loop Over Items').first().json;\nconst res = $input.first().json;\nconst ok = !!(res.opportunity && res.opportunity.id);\nconst err = typeof res.error === 'string' ? res.error : (res.error?.message || res.message || 'Unexpected API response');\nreturn [{ json: { ...r, outcome: ok ? 'created' : 'failed', reason: ok ? r.reason : `GHL API error: ${String(err).slice(0, 300)}` } }];"
+      }
+    },
+    {
+      "id": "format-created-rows",
+      "name": "Format Created Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        -260
+      ],
+      "parameters": {
+        "jsCode": "const ts = $now.setZone('America/Chicago').toFormat('yyyy-MM-dd HH:mm:ss');\nreturn $input.all().map(({ json: r }) => ({ json: {\n  'Row #': r.rowNo, 'Timestamp': ts, 'Contact Name': r.name, 'Email': r.email, 'Source': r.source, 'Stage': r.stage,\n  'Status': r.status, 'Value': r.value, 'Outcome (created / skipped / failed)': r.outcome, 'Reason / Notes': r.reason } }));"
+      }
+    },
+    {
+      "id": "append-created-to-seed-run-log",
+      "name": "Append Created to Seed Run Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1600,
+        -260
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SEED_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seed Run Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "format-skipped-failed-rows",
+      "name": "Format Skipped / Failed Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const ts = $now.setZone('America/Chicago').toFormat('yyyy-MM-dd HH:mm:ss');\nreturn $input.all().map(({ json: r }) => ({ json: {\n  'Row #': r.rowNo, 'Timestamp': ts, 'Contact Name': r.name, 'Email': r.email, 'Source': r.source, 'Stage': r.stage,\n  'Status': r.status, 'Value': r.value, 'Outcome (created / skipped / failed)': r.outcome, 'Reason / Notes': r.reason } }));"
+      }
+    },
+    {
+      "id": "append-skipped-failed-to-seed-run-log",
+      "name": "Append Skipped / Failed to Seed Run Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1400,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SEED_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seed Run Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Pipelines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pipelines": {
+      "main": [
+        [
+          {
+            "node": "Get Existing Demo Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Existing Demo Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Read Seed Data Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Seed Data Tab": {
+      "main": [
+        [
+          {
+            "node": "Validate, Deduplicate & Prepare Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate, Deduplicate & Prepare Rows": {
+      "main": [
+        [
+          {
+            "node": "Should Create in GHL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Create in GHL?": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Skipped / Failed Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Format Created Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 300ms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Created Rows": {
+      "main": [
+        [
+          {
+            "node": "Append Created to Seed Run Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Skipped / Failed Rows": {
+      "main": [
+        [
+          {
+            "node": "Append Skipped / Failed to Seed Run Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 300ms": {
+      "main": [
+        [
+          {
+            "node": "Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "Contact Saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Saved?": {
+      "main": [
+        [
+          {
+            "node": "Create Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Row Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Record Row Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Row Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID"
+  },
+  "active": false
+}

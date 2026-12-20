@@ -1,0 +1,63 @@
+{
+  "name": "LeadFlow Home - Global Error Alert",
+  "nodes": [
+    {
+      "id": "bc29a08c-9659-4160-bfd7-80db85263d2c",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "eade461a-39e7-4c2e-8d04-3487dba7534d",
+      "name": "Email Owner Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "you+owner@example.com",
+        "subject": "=[LeadFlow Home ERROR] {{ $json.workflow?.name ?? 'Unknown workflow' }}",
+        "emailType": "text",
+        "message": "=A LeadFlow Home workflow failed.\n\nWorkflow: {{ $json.workflow?.name ?? 'unknown' }} (ID: {{ $json.workflow?.id ?? 'n/a' }})\nExecution ID: {{ $json.execution?.id ?? 'n/a (trigger-level failure)' }}\nExecution URL: {{ $json.execution?.url ?? 'n/a' }}\nMode: {{ $json.execution?.mode ?? 'n/a' }}\nLast node executed: {{ $json.execution?.lastNodeExecuted ?? 'n/a' }}\nError: {{ $json.execution?.error?.message ?? $json.trigger?.error?.message ?? 'n/a' }}\nTime (America/Chicago): {{ $now.setZone('America/Chicago').toFormat('yyyy-MM-dd HH:mm:ss ZZZZ') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "a78cbf6d-db4d-596e-b68b-a115cedbfb5a"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Email Owner Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "saveManualExecutions": true
+  }
+}
