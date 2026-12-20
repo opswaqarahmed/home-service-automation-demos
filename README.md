@@ -6,6 +6,15 @@ Built by **Waqar Ahmed**, GoHighLevel & n8n Automation Specialist.
 
 > **Demo build.** It runs on a fictional remodeling company, Apex Remodeling & Design, with test data. Each part was built and tested separately. See [STATUS.md](STATUS.md) for what is proven and what is open.
 
+## Strongest results
+
+| Project | Result | Evidence |
+|---|---|---|
+| [P08 Supplier bids](p08-supplier-bid-automation) | 12 of 12 database tests, in three runs. No bids lost in a simulated CRM failure | [Test results](p08-supplier-bid-automation/test-results.md) |
+| [P12 AI receptionist](p12-rag-receptionist) | 12 of 12 search tests and 19 of 19 chat checks | [Test results](p12-rag-receptionist/test-results.md) |
+| [P03 Quote intake](p03-quote-intake-follow-up) | 23 passed, 0 failed, 12 not run | [Status](STATUS.md#p03) |
+| [P09 Estimate to job](p09-estimate-to-job) | All five workflows passed | [Status](STATUS.md#p09) |
+
 ## The system
 
 ![LeadFlow Home system map](images/system-map.png)
@@ -54,4 +63,6 @@ The n8n files contain no credentials. Replace the placeholders, such as `YOUR_GO
 
 ## Contact
 
-[LinkedIn](https://www.linkedin.com/in/opswaqarahmed) · [Portfolio](https://opswaqarahmed.pages.dev) · ops.waqarahmed@gmail.com
+Open to full-time remote roles, in US hours.
+
+[Career page](https://opswaqarahmed.pages.dev/career/) · [LinkedIn](https://www.linkedin.com/in/opswaqarahmed) · [Portfolio](https://opswaqarahmed.pages.dev) · ops.waqarahmed@gmail.com
