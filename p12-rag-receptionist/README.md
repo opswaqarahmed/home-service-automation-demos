@@ -21,7 +21,7 @@ Website visitors want quick answers, but a chatbot that invents prices or polici
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Load["Knowledge-base workflow"]
         A[13 text sections] --> B[Gemini embeddings] --> C[(Supabase pgvector)]
     end
