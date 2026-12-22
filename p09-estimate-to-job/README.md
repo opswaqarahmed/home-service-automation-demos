@@ -36,4 +36,4 @@ Estimates are forgotten, handover to the build team is informal, and extra work 
 
 ## Status
 
-All 5 workflows tested; 5-day wait shortened. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p09).
+All five workflows passed. The 5-day wait was tested at 5 minutes, and two workflows had wording changes after their test and were not run again. Payments and invoicing are out of scope. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p09).

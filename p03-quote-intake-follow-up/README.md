@@ -43,7 +43,7 @@ Quote requests get lost, the wrong person is contacted, and quiet leads are neve
 
 ## Status
 
-Core flow tested: 23 checks passed, 0 failed, 12 not run. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p03).
+Core flow tested: 23 checks passed, 0 failed, 12 not run. The 12 cover error paths, simultaneous submissions and optional checks. The daily schedule has not fired on its own. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p03).
 
 ## Files
 

@@ -20,6 +20,18 @@ Website visitors want quick answers, but a chatbot that invents prices or polici
 
 ## How it works
 
+```mermaid
+flowchart LR
+    subgraph Load["Knowledge-base workflow"]
+        A[13 text sections] --> B[Gemini embeddings] --> C[(Supabase pgvector)]
+    end
+    subgraph Chat["Receptionist workflow"]
+        D[Website chat] --> E[AI agent: Gemini and chat memory] --> F[Reply to visitor]
+        E --> G[(Follow-up requests in Supabase)]
+    end
+    E <-->|search| C
+```
+
 1. Company facts are split into 13 sections, embedded with Gemini and stored in Supabase.
 2. For each company question, the agent searches the knowledge base before it answers.
 3. It gives no prices, guarantees or unconfirmed policies, and offers a follow-up instead.
@@ -39,7 +51,7 @@ Website visitors want quick answers, but a chatbot that invents prices or polici
 
 ## Status
 
-Search 12/12, chat 19/19, on a local setup. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p12).
+Search 12/12, chat 19/19. Everything runs on `localhost`; it is not publicly hosted. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p12).
 
 ## Files
 

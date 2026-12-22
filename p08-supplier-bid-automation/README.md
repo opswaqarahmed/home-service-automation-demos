@@ -58,7 +58,7 @@ Link tokens are stored only as SHA-256 hashes and expire after seven days.
 
 ## Status
 
-Main paths and simulated failures tested; database tests 12/12. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p08).
+Main paths and simulated failures tested; database tests 12/12. The bid form runs on `localhost`, so outside suppliers cannot open it yet. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p08).
 
 ## Files
 

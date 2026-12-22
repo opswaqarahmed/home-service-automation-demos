@@ -8,12 +8,12 @@ Built by **Waqar Ahmed**, GoHighLevel & n8n Automation Specialist.
 
 ## Strongest results
 
-| Project | Result | Evidence |
-|---|---|---|
-| [P08 Supplier bids](p08-supplier-bid-automation) | 12 of 12 database tests, in three runs. No bids lost in a simulated CRM failure | [Test results](p08-supplier-bid-automation/test-results.md) |
-| [P12 AI receptionist](p12-rag-receptionist) | 12 of 12 search tests and 19 of 19 chat checks | [Test results](p12-rag-receptionist/test-results.md) |
-| [P03 Quote intake](p03-quote-intake-follow-up) | 23 passed, 0 failed, 12 not run | [Status](STATUS.md#p03) |
-| [P09 Estimate to job](p09-estimate-to-job) | All five workflows passed | [Status](STATUS.md#p09) |
+| Project | Result | Still open | Evidence |
+|---|---|---|---|
+| [P03 Quote intake and 48-hour follow-up](p03-quote-intake-follow-up) | 23 passed, 0 failed, 12 not run | The 12 tests not run cover error paths, simultaneous submissions and optional checks | [Status](STATUS.md#p03) |
+| [P09 Estimate to completed job](p09-estimate-to-job) | All five workflows passed | The 5-day wait was tested at 5 minutes | [Status](STATUS.md#p09) |
+| [P08 Supplier bid management](p08-supplier-bid-automation) | 12 of 12 database tests, in three runs. No bids lost in a simulated CRM failure | The bid form runs on a local machine | [Test results](p08-supplier-bid-automation/test-results.md) |
+| [P12 AI website receptionist](p12-rag-receptionist) | 12 of 12 search tests and 19 of 19 chat checks | Runs on a local machine, not publicly hosted | [Test results](p12-rag-receptionist/test-results.md) |
 
 ## The system
 
@@ -49,9 +49,9 @@ The projects share one CRM. Each one leaves a tag or moves a deal, and the next 
 
 ## Best places to look
 
-- **Reliability:** [P08](p08-supplier-bid-automation) handles reused links, simultaneous bids, a database fault and a CRM failure without losing a bid.
+- **Reliability:** [P08](p08-supplier-bid-automation) handles reused links, simultaneous bids, a database fault and a CRM failure. No saved bid was lost in the tests.
 - **AI with limits:** [P12](p12-rag-receptionist) answers only from a knowledge base and refuses to invent prices.
-- **Clean data:** [P03](p03-quote-intake-follow-up) recognises repeat enquiries and follows up only once.
+- **Clean data:** [P03](p03-quote-intake-follow-up) recognises repeat enquiries. In the tests, a second follow-up run emailed nobody twice.
 
 ## Tools
 

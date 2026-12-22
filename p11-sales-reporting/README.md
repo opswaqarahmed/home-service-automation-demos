@@ -29,6 +29,7 @@ Counting deals by hand is slow, and a new CRM has no data to prove its reports a
 
 ## Evidence
 
+- **13 of 23 checks passed, 5 were partial, 2 failed, 2 were not tested and 1 did not apply.**
 - The report and the dashboard matched: 66 deals, 35 open, 23 won, 8 lost.
 - The seeder created 58 records, skipped 1 duplicate and rejected 1 invalid row.
 
@@ -40,7 +41,7 @@ Counting deals by hand is slow, and a new CRM has no data to prove its reports a
 
 ## Status
 
-Report tested by manual runs; error alert and schedule still open. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p11).
+Report tested by manual runs. The two failed checks are the error-alert email and the margin figure. The 8 AM schedule is off. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p11).
 
 ## Files
 

@@ -29,7 +29,7 @@ One generic form mixes kitchens, bathrooms and basements, so someone has to read
 
 ## Evidence
 
-- Pages, forms, routing branches and lists were checked in the builder. Live form submissions are the next step.
+- Pages, forms, routing branches and lists were reviewed in the builder only. No form has been submitted and the workflow has never run.
 
 ![Kitchen landing page](images/landing-page.png)
 *Kitchen landing page*
@@ -39,4 +39,4 @@ One generic form mixes kitchens, bathrooms and basements, so someone has to read
 
 ## Status
 
-Built and reviewed; first live run pending. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p02).
+Built and reviewed in the builder, but never run. The pages are unpublished. This is a demo build, not a production system. Open items are in [STATUS.md](../STATUS.md#p02).
